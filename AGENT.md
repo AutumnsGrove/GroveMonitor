@@ -5,7 +5,9 @@
 ---
 
 ## Project Purpose
-GroveMonitor is a unified observability platform for monitoring all Grove Platform services. It provides real-time metrics, health checks, alerting, and cost tracking across 9+ Cloudflare Workers, D1 databases, R2 buckets, and KV namespaces through a single dashboard at monitor.grove.place.
+**Vista** (internally: GroveMonitor) is the centralized monitoring dashboard for Grove Platform infrastructure. Accessible at `vista.grove.place`, it provides unified observability across 9+ workers, databases, and storage services with real-time metrics, health checks, alerting, and cost tracking.
+
+*"Rings tells writers about their readers. Vista tells the grove keeper about the grove itself."*
 
 ## Tech Stack
 - **Language**: TypeScript
@@ -19,14 +21,22 @@ GroveMonitor is a unified observability platform for monitoring all Grove Platfo
 ## Architecture Notes
 **Monorepo Structure**: Three packages (collector, api, dashboard) sharing common types
 - `packages/collector/` - Cron worker that runs every 5 minutes to collect metrics from Cloudflare APIs and perform health checks
-- `packages/api/` - API worker serving dashboard data from D1 and KV
+- `packages/api/` - API worker serving authenticated dashboard data from D1 and KV
 - `packages/dashboard/` - SvelteKit UI deployed to Cloudflare Pages
 - `shared/` - Shared TypeScript types and constants
 - `migrations/` - D1 database schema migrations
+- `docs/specs/` - Project specifications
 
 **Data Flow**: Collector → Cloudflare APIs → D1 (time-series) + KV (real-time) → API Worker → Dashboard
 
-**Alerting**: Email alerts via Resend API when thresholds are breached (error rates, latency, health checks, database size, costs)
+**Authentication**: Heartwood OAuth integration (admin-only access). All requests validate sessions through `/session/validate`. Non-admin users receive 403 Forbidden.
+
+**Alerting**: Email alerts via Resend API when thresholds are breached (error rates >5%, latency >2000ms, health check failures, database size, costs)
+
+**Data Retention**:
+- Hot (0-7 days): KV for real-time snapshots
+- Warm (7-90 days): D1 with hourly aggregates
+- Cold (90+ days): R2 archives
 
 ---
 
@@ -184,5 +194,5 @@ For all detailed guides, workflows, and examples, see:
 
 ---
 
-*Last updated: 2025-11-28*
-*Model: Claude Sonnet 4.5*
+*Last updated: 2025-12-31*
+*Project: Vista (GroveMonitor)*

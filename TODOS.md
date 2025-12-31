@@ -1,32 +1,23 @@
-# GroveMonitor - Project TODOs
+# Vista - Project TODOs
 
-## ✅ Completed - Project Scaffolding
-- [x] Create monorepo structure (packages/, migrations/, shared/, docs/)
-- [x] Set up pnpm workspace configuration
-- [x] Create package.json files for all packages
-- [x] Configure TypeScript for all packages
-- [x] Create wrangler.toml configs for workers
-- [x] Write D1 migration SQL files
-- [x] Define shared TypeScript types and constants
-- [x] Set up secrets template with Resend API
-- [x] Update AGENT.md with project details
-- [x] Create GroveMonitor-specific README
-- [x] Move spec to docs/SPEC.md
+> *"Vista tells the grove keeper about the grove itself."*
+
+## Current Phase: Phase 1 (Infrastructure Setup)
 
 ---
 
-## 🚀 Phase 1: Core Infrastructure Setup
+## Phase 1: Core Infrastructure Setup
 
 ### Cloudflare Resources
-- [ ] Create D1 database `grove-monitor-db`
-  - [ ] Run: `wrangler d1 create grove-monitor-db`
+- [ ] Create D1 database `vista-db`
+  - [ ] Run: `wrangler d1 create vista-db`
   - [ ] Copy database_id to `packages/collector/wrangler.toml`
   - [ ] Copy database_id to `packages/api/wrangler.toml`
-- [ ] Create KV namespace `MONITOR_KV`
-  - [ ] Run: `wrangler kv:namespace create MONITOR_KV`
+- [ ] Create KV namespace `VISTA_KV`
+  - [ ] Run: `wrangler kv:namespace create VISTA_KV`
   - [ ] Copy id to both wrangler.toml files
-- [ ] Create R2 bucket `grove-monitor-snapshots`
-  - [ ] Run: `wrangler r2 bucket create grove-monitor-snapshots`
+- [ ] Create R2 bucket `vista-archive`
+  - [ ] Run: `wrangler r2 bucket create vista-archive`
 
 ### Database Setup
 - [ ] Run database migrations
@@ -35,25 +26,32 @@
 
 ### Secrets Configuration
 - [ ] Copy `secrets_template.json` to `secrets.json`
-- [ ] Fill in Cloudflare API token (with Analytics:Read, D1:Read, R2:Read, Workers:Read)
-- [ ] Fill in Cloudflare account ID
+- [ ] Configure Cloudflare API token (Analytics:Read, D1:Read, R2:Read, Workers:Read)
+- [ ] Configure Cloudflare account ID
 - [ ] Set up Resend account and get API key
 - [ ] Configure alert email address
-- [ ] Copy `.dev.vars.example` to `.dev.vars` for local development
+- [ ] Copy `.dev.vars.example` to `.dev.vars`
 - [ ] Set production secrets via wrangler:
   - [ ] `cd packages/collector && wrangler secret put CF_API_TOKEN`
   - [ ] `wrangler secret put CF_ACCOUNT_ID`
   - [ ] `wrangler secret put RESEND_API_KEY`
   - [ ] `wrangler secret put ALERT_EMAIL_TO`
 
+### Heartwood OAuth Setup
+- [ ] Generate client secret: `openssl rand -base64 32`
+- [ ] Register Vista as OAuth client in Heartwood
+- [ ] Set GROVEAUTH_CLIENT_ID secret
+- [ ] Set GROVEAUTH_CLIENT_SECRET secret
+- [ ] Set GROVEAUTH_REDIRECT_URI secret (`https://vista.grove.place/auth/callback`)
+
 ### Dependencies
 - [ ] Install root dependencies: `pnpm install`
 - [ ] Verify all packages install correctly
-- [ ] Run typecheck: `pnpm typecheck` (should pass)
+- [ ] Run typecheck: `pnpm typecheck`
 
 ---
 
-## 📊 Phase 2: Data Collection (Collector Worker)
+## Phase 2: Data Collection (Collector Worker)
 
 ### Health Checks Module
 - [ ] Implement `packages/collector/src/collectors/health-checks.ts`
@@ -87,11 +85,11 @@
   - [ ] Get read/write/delete counts
   - [ ] Store in `metrics` table
 
-### Main Collector
+### Main Collector Orchestration
 - [ ] Implement `packages/collector/src/index.ts`
   - [ ] Create scheduled event handler (runs every 5 min)
   - [ ] Orchestrate all collectors
-  - [ ] Update KV with real-time data
+  - [ ] Update KV with real-time snapshots
   - [ ] Calculate system overview
   - [ ] Handle errors gracefully
 
@@ -103,38 +101,45 @@
 
 ---
 
-## 🔔 Phase 3: Alerting System
+## Phase 3: Alerting System
 
 ### Alert Thresholds
 - [ ] Implement `packages/collector/src/alerting/thresholds.ts`
   - [ ] Load thresholds from `alert_thresholds` table
   - [ ] Check metrics against thresholds
-  - [ ] Determine if alert should be triggered
+  - [ ] Determine if alert should trigger (worker error >5%, latency >2000ms, etc.)
 
 ### Resend Email Integration
-- [ ] Implement `packages/collector/src/alerting/webhook.ts`
+- [ ] Implement `packages/collector/src/alerting/email.ts`
   - [ ] Create email template for alerts
   - [ ] Send email via Resend API
-  - [ ] Format alert details (service, metric, value, threshold)
+  - [ ] Format: service name, metric, value, threshold, severity
   - [ ] Include link to dashboard
 
 ### Alert Management
 - [ ] Create incidents when thresholds breached
   - [ ] Insert into `incidents` table
   - [ ] Update KV active incidents
-- [ ] Implement alert deduplication (don't spam)
+- [ ] Implement alert deduplication
 - [ ] Test alerting with low thresholds
-- [ ] Verify emails received via Resend
+- [ ] Verify emails received
 
 ---
 
-## 🔌 Phase 4: API Worker
+## Phase 4: API Worker with Authentication
+
+### Heartwood Auth Middleware
+- [ ] Implement `packages/api/src/middleware/auth.ts`
+  - [ ] Validate session via Heartwood `/session/validate`
+  - [ ] Check `isAdmin: true` for access
+  - [ ] Return 403 for non-admin users
+  - [ ] Redirect unauthenticated to login
 
 ### Core API Setup
 - [ ] Implement `packages/api/src/index.ts`
   - [ ] Set up router for API endpoints
-  - [ ] Add CORS middleware
-  - [ ] Add optional auth middleware
+  - [ ] Add auth middleware to all routes
+  - [ ] Add CORS middleware (restrict to vista.grove.place)
 
 ### Metrics Endpoints
 - [ ] Implement `packages/api/src/routes/metrics.ts`
@@ -172,13 +177,13 @@
 
 ### Testing & Deployment
 - [ ] Test API locally: `pnpm dev:api`
-- [ ] Verify all endpoints return data
+- [ ] Verify auth flow works
 - [ ] Test CORS from dashboard origin
 - [ ] Deploy API: `pnpm deploy:api`
 
 ---
 
-## 🎨 Phase 5: Dashboard UI (SvelteKit)
+## Phase 5: Dashboard UI (SvelteKit)
 
 ### SvelteKit Setup
 - [ ] Initialize SvelteKit in `packages/dashboard/`
@@ -187,12 +192,19 @@
   - [ ] Create `src/lib/api.ts` for API client
   - [ ] Create reusable components in `src/lib/components/`
 
+### Heartwood Auth Integration
+- [ ] Implement OAuth callback route
+- [ ] Create login/logout flows
+- [ ] Store session in cookies
+- [ ] Protect all routes with auth check
+
 ### Components Library
 - [ ] Create `MetricCard.svelte` - Display single metric
 - [ ] Create `StatusBadge.svelte` - Service status indicator
 - [ ] Create `SparklineChart.svelte` - Mini trend chart
 - [ ] Create `TimeSeriesChart.svelte` - Full Chart.js chart
 - [ ] Create `ServiceGrid.svelte` - Grid of service cards
+- [ ] Create `UptimeGrid.svelte` - 90-day GitHub-style grid
 
 ### Overview Page (`/`)
 - [ ] Create `src/routes/+page.svelte`
@@ -204,19 +216,21 @@
 ### Workers Page (`/workers`)
 - [ ] Create `src/routes/workers/+page.svelte`
   - [ ] Table view of all workers
-  - [ ] Sortable columns
+  - [ ] Sortable columns (requests, errors, latency)
 - [ ] Create `src/routes/workers/[name]/+page.svelte`
   - [ ] Request volume chart (24h/7d/30d toggles)
   - [ ] Error rate chart
   - [ ] Latency distribution
-  - [ ] CPU time breakdown
+  - [ ] Status code breakdown
 
 ### Databases Page (`/databases`)
 - [ ] Create `src/routes/databases/+page.svelte`
   - [ ] D1 overview table
+  - [ ] Size warnings near limits
 - [ ] Create `src/routes/databases/[name]/+page.svelte`
   - [ ] Size over time chart
   - [ ] Read/write trends
+  - [ ] Query performance
 
 ### Storage Page (`/storage`)
 - [ ] Create `src/routes/storage/+page.svelte`
@@ -226,34 +240,41 @@
 
 ### Health Page (`/health`)
 - [ ] Create `src/routes/health/+page.svelte`
-  - [ ] 90-day uptime grid (GitHub-style)
+  - [ ] 90-day uptime grid (GitHub contribution style)
   - [ ] Response time history chart
   - [ ] Recent incidents timeline
+  - [ ] Uptime percentage per service
 
 ### Alerts Page (`/alerts`)
 - [ ] Create `src/routes/alerts/+page.svelte`
-  - [ ] Active alerts list
+  - [ ] Active alerts list with acknowledge buttons
   - [ ] Alert history with resolution time
   - [ ] Threshold configuration UI
-  - [ ] Webhook/email setup form
+  - [ ] Email notification settings
 
 ### Costs Page (`/costs`)
 - [ ] Create `src/routes/costs/+page.svelte`
   - [ ] Daily cost breakdown (stacked bar chart)
   - [ ] Monthly projection
-  - [ ] Per-service costs
-  - [ ] Optimization tips
+  - [ ] Per-service cost breakdown
+  - [ ] Cost trend analysis
 
 ### Testing & Deployment
 - [ ] Test dashboard locally: `pnpm dev:dashboard`
 - [ ] Verify all pages load
+- [ ] Test authentication flow
 - [ ] Test responsiveness (mobile/tablet)
 - [ ] Deploy dashboard: `pnpm deploy:dashboard`
-- [ ] Configure custom domain `monitor.grove.place`
+- [ ] Configure custom domain `vista.grove.place`
 
 ---
 
-## 🎯 Phase 6: Polish & Launch
+## Phase 6: Polish & Launch
+
+### Data Retention Jobs
+- [ ] Implement daily aggregation job (7+ days → hourly rollups)
+- [ ] Implement weekly cleanup (90+ days → remove from D1)
+- [ ] Implement monthly R2 archival
 
 ### Performance
 - [ ] Optimize Chart.js bundle size
@@ -266,21 +287,21 @@
 - [ ] Adjust layouts for small screens
 - [ ] Make charts responsive
 
-### Documentation
-- [ ] Add inline code comments
-- [ ] Document API endpoints (OpenAPI spec?)
-- [ ] Create deployment guide
-- [ ] Add troubleshooting section to README
+### DNS Configuration
+- [ ] Configure `vista.grove.place` CNAME to Cloudflare Pages
+- [ ] Configure `api.vista.grove.place` CNAME to API worker
+- [ ] Verify auth callback URL in Heartwood
 
 ### Monitoring the Monitor
-- [ ] Add health endpoint to collector
-- [ ] Add health endpoint to API worker
-- [ ] Set up alerting for GroveMonitor itself
+- [ ] Add health endpoint to collector (`/health`)
+- [ ] Add health endpoint to API worker (`/health`)
+- [ ] Set up self-monitoring alerts
 
 ### Launch Checklist
 - [ ] All workers deployed and running
 - [ ] Cron schedule active (every 5 min)
-- [ ] Custom domain configured
+- [ ] Custom domains configured
+- [ ] Heartwood OAuth working
 - [ ] Secrets set in production
 - [ ] Test email alert received
 - [ ] Verify data flowing through all services
@@ -288,10 +309,19 @@
 
 ---
 
-## 🔮 Future Enhancements (Post-Launch)
+## Success Metrics
+
+- [ ] Dashboard loads in < 2 seconds
+- [ ] Alerts trigger within 5 minutes of threshold breach
+- [ ] 90-day data retention maintained
+- [ ] Zero authentication bypasses
+- [ ] < 1% false positive alert rate
+
+---
+
+## Future Enhancements (Post-Launch)
 
 - [ ] Add Slack integration (in addition to email)
-- [ ] Implement dashboard authentication
 - [ ] Add anomaly detection (ML-based)
 - [ ] Create mobile app (PWA)
 - [ ] Add cost optimization recommendations
@@ -303,5 +333,5 @@
 
 ---
 
-**Last updated**: 2024-12-09
-**Current Phase**: Phase 1 (Setup Complete, Ready for Development)
+**Last updated**: 2025-12-31
+**Current Phase**: Phase 1 (Infrastructure Setup)
