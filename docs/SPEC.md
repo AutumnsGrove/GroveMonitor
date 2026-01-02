@@ -1,59 +1,60 @@
-# GroveMonitor - Unified Observability Platform
+# Vista — Infrastructure Monitoring
+
+> *A clearing in the forest where the whole grove stretches out before you.*
 
 ## Project Overview
 
-**Name:** GroveMonitor  
-**URL:** `monitor.grove.place`  
-**Purpose:** Unified dashboard for monitoring all Grove Platform services  
-**Stack:** SvelteKit + Cloudflare Workers + D1 + KV + R2
+**Public Name:** Vista
+**Internal Name:** GroveMonitor
+**Domain:** `vista.grove.place`
+**Repository:** [AutumnsGrove/GroveMonitor](https://github.com/AutumnsGrove/GroveMonitor)
+
+Vista is Grove's infrastructure monitoring dashboard, providing a single pane of glass for all platform services. Real-time metrics, historical data, alerting, cost tracking, health checks—all in one beautiful dashboard. Vista watches so you don't have to.
 
 ---
 
 ## 🎯 Goals
 
 1. **Single pane of glass** for all 9+ Grove workers and services
-2. **Real-time metrics** with historical data retention
-3. **Alerting** via webhook (Discord/Slack) when things break
+2. **Real-time metrics** with historical data retention (90 days)
+3. **Alerting** via email (Resend) when things break
 4. **Cost tracking** across D1, R2, KV, Workers
 5. **Health checks** with uptime monitoring
 6. **Beautiful dashboard** that's actually useful
+7. **Secure by default** — authentication required via Heartwood
 
 ---
 
 ## 🏗️ Architecture
 
 ```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                            GroveMonitor System                              │
-└─────────────────────────────────────────────────────────────────────────────┘
+                            Vista System
 
-┌──────────────────┐     ┌──────────────────┐     ┌──────────────────┐
-│  grove-monitor   │     │  grove-monitor   │     │  monitor.grove   │
-│     -collector   │────▶│       -api       │────▶│     .place       │
-│    (Cron Worker) │     │    (API Worker)  │     │   (Dashboard)    │
-└────────┬─────────┘     └────────┬─────────┘     └──────────────────┘
-         │                        │
-         │ Collects from:         │ Stores in:
-         │                        │
-         ▼                        ▼
-┌──────────────────┐     ┌──────────────────┐
-│ Cloudflare APIs  │     │  grove-monitor   │
-│ • Analytics API  │     │      -db (D1)    │
-│ • D1 API         │     │                  │
-│ • R2 API         │     │  MONITOR_KV      │
-│ • Workers API    │     │  (real-time)     │
-│                  │     │                  │
-│ Health Checks:   │     │  grove-monitor   │
-│ • All *.grove.   │     │   -snapshots     │
-│   place sites    │     │      (R2)        │
-└──────────────────┘     └──────────────────┘
+ grove-monitor       grove-monitor       vista.grove
+    -collector  ───▶      -api       ───▶   .place
+   (Cron Worker)       (API Worker)      (Dashboard)
+         │                    │                │
+         │ Collects from:     │ Stores in:     │ Auth via:
+         │                    │                │
+         ▼                    ▼                ▼
+  Cloudflare APIs       grove-monitor      Heartwood
+  • Analytics API           -db (D1)     (auth-api.grove.place)
+  • D1 API              MONITOR_KV
+  • R2 API               (real-time)
+  • Workers API
+
+  Health Checks:
+  • All *.grove.place
+    sites via /health
 
 Data Flow:
-1. Collector runs every 5 minutes (cron)
-2. Fetches metrics from CF APIs + health checks all endpoints
-3. Stores time-series in D1, real-time in KV
-4. Dashboard reads from API worker
-5. Alerts sent via webhook on threshold breaches
+1. User visits vista.grove.place → redirected to Heartwood if not authenticated
+2. Heartwood validates admin user → sets grove_session cookie
+3. Collector runs every 5 minutes (cron)
+4. Fetches metrics from CF APIs + health checks all endpoints
+5. Stores time-series in D1, real-time snapshots in KV
+6. Dashboard reads from API worker (requires valid session)
+7. Alerts sent via email on threshold breaches
 ```
 
 ---
@@ -527,34 +528,103 @@ const discordPayload = {
 
 ---
 
-## 🔐 Environment Variables
+## 🔐 Security & Authentication
 
-### Collector Worker
+Vista exposes sensitive infrastructure data—authentication is **mandatory**, not optional.
 
-```toml
-# wrangler.toml for collector
+### Heartwood Authentication
 
-[vars]
-# Cloudflare API access (for analytics)
-CF_API_TOKEN = "..." # Needs: Analytics:Read, D1:Read, R2:Read, Workers:Read
-CF_ACCOUNT_ID = "..."
+Vista authenticates through Heartwood (GroveAuth), the centralized authentication system for all Grove services.
 
-# Alerting
-DISCORD_WEBHOOK_URL = "..."
-ALERT_ENABLED = "true"
+**OAuth Client Registration:**
 
-# Collection interval
-COLLECTION_INTERVAL_MINUTES = "5"
+```bash
+# 1. Generate client secret
+CLIENT_SECRET=$(openssl rand -base64 32)
+
+# 2. Set secrets for Vista dashboard
+echo "vista" | wrangler pages secret put GROVEAUTH_CLIENT_ID --project grove-monitor
+echo "$CLIENT_SECRET" | wrangler pages secret put GROVEAUTH_CLIENT_SECRET --project grove-monitor
+echo "https://vista.grove.place/auth/callback" | wrangler pages secret put GROVEAUTH_REDIRECT_URI --project grove-monitor
+
+# 3. Generate base64url hash for database
+SECRET_HASH=$(echo -n "$CLIENT_SECRET" | openssl dgst -sha256 -binary | base64 | tr '+/' '-_' | tr -d '=')
+
+# 4. Register in Heartwood database
+wrangler d1 execute groveauth --remote --command="
+INSERT INTO clients (id, name, client_id, client_secret_hash, redirect_uris, allowed_origins)
+VALUES (
+  '$(uuidgen)',
+  'Vista Dashboard',
+  'vista',
+  '$SECRET_HASH',
+  '[\"https://vista.grove.place/auth/callback\"]',
+  '[\"https://vista.grove.place\"]'
+)"
 ```
 
-### API Worker
+**Access Control:**
+- **Admin users**: Full dashboard access
+- **Regular users**: Denied (403 Forbidden)
+- **Unauthenticated**: Redirected to Heartwood login
 
-```toml
-# wrangler.toml for api
+### Session Validation
 
-[vars]
-# Optional: Protect dashboard with password
-DASHBOARD_PASSWORD = "..."  # Leave empty for public access
+The dashboard validates sessions on every request:
+
+```typescript
+// src/hooks.server.ts
+export const handle: Handle = async ({ event, resolve }) => {
+  // Public routes that don't need auth
+  if (event.url.pathname === '/auth/callback') {
+    return resolve(event);
+  }
+
+  // Validate session with Heartwood
+  const response = await fetch('https://auth-api.grove.place/session/validate', {
+    method: 'POST',
+    headers: { Cookie: event.request.headers.get('Cookie') || '' }
+  });
+
+  const { valid, user } = await response.json();
+
+  if (!valid) {
+    // Redirect to Heartwood login
+    const loginUrl = new URL('https://heartwood.grove.place/login');
+    loginUrl.searchParams.set('redirect', event.url.href);
+    return Response.redirect(loginUrl.toString(), 302);
+  }
+
+  // Only allow admin users (you)
+  if (!user.isAdmin) {
+    return new Response('Forbidden: Admin access required', { status: 403 });
+  }
+
+  event.locals.user = user;
+  return resolve(event);
+};
+```
+
+### API Authentication
+
+The API worker also validates sessions for all endpoints:
+
+```typescript
+// packages/api/src/middleware/auth.ts
+export async function requireAuth(request: Request): Promise<User | Response> {
+  const response = await fetch('https://auth-api.grove.place/session/validate', {
+    method: 'POST',
+    headers: { Cookie: request.headers.get('Cookie') || '' }
+  });
+
+  const { valid, user } = await response.json();
+
+  if (!valid || !user.isAdmin) {
+    return new Response('Unauthorized', { status: 401 });
+  }
+
+  return user;
+}
 ```
 
 ---
@@ -665,51 +735,59 @@ jobs:
 ### DNS Setup
 
 ```
-monitor.grove.place  CNAME  grove-monitor.pages.dev
+vista.grove.place  CNAME  grove-monitor.pages.dev
 ```
 
 ---
 
 ## 📋 Implementation Phases
 
-### Phase 1: Core Infrastructure (Week 1)
+### Phase 1: Core Infrastructure
+- [x] Set up monorepo structure
+- [x] Define database migrations
+- [x] Create wrangler.toml configurations
 - [ ] Create D1 database `grove-monitor-db`
 - [ ] Create KV namespace `MONITOR_KV`
-- [ ] Set up monorepo structure
-- [ ] Implement collector worker with health checks
-- [ ] Basic metrics storage
+- [ ] Register Vista as Heartwood OAuth client
 
-### Phase 2: Data Collection (Week 1-2)
+### Phase 2: Data Collection
+- [ ] Add `/health` endpoint to autumnsgrove worker
+- [ ] Implement collector worker with health checks module
 - [ ] Cloudflare Analytics API integration
 - [ ] D1 metrics collection
 - [ ] R2 metrics collection
 - [ ] KV metrics collection
 - [ ] Cron scheduling (every 5 min)
+- [ ] Daily retention cleanup job
 
-### Phase 3: API Layer (Week 2)
+### Phase 3: Alerting
+- [ ] Threshold configuration
+- [ ] Resend email integration
+- [ ] Alert history tracking
+- [ ] Incident management
+- [ ] Cost spike detection (percentage-based)
+
+### Phase 4: API Layer
 - [ ] Implement all API endpoints
+- [ ] Add Heartwood session validation middleware
 - [ ] Add caching with KV
 - [ ] Historical data queries
 - [ ] Cost calculation logic
 
-### Phase 4: Dashboard UI (Week 2-3)
+### Phase 5: Dashboard UI
+- [ ] Heartwood OAuth callback handler
+- [ ] Auth redirect flow (hooks.server.ts)
 - [ ] Overview page with service grid
 - [ ] Workers detail pages
 - [ ] Databases page
 - [ ] Storage page
 - [ ] Charts and visualizations
 
-### Phase 5: Alerting (Week 3)
-- [ ] Threshold configuration
-- [ ] Discord webhook integration
-- [ ] Alert history tracking
-- [ ] Incident management UI
-
-### Phase 6: Polish (Week 3-4)
+### Phase 6: Polish
 - [ ] Cost tracking page
-- [ ] Health/uptime page
+- [ ] Health/uptime page (90-day grid)
 - [ ] Mobile responsive design
-- [ ] Performance optimization
+- [ ] Performance optimization (KV caching, pagination)
 - [ ] Documentation
 
 ---

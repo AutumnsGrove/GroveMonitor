@@ -1,4 +1,4 @@
-# GroveMonitor - Project TODOs
+# Vista - Project TODOs
 
 ## ✅ Completed - Project Scaffolding
 - [x] Create monorepo structure (packages/, migrations/, shared/, docs/)
@@ -249,7 +249,7 @@
 - [ ] Verify all pages load
 - [ ] Test responsiveness (mobile/tablet)
 - [ ] Deploy dashboard: `pnpm deploy:dashboard`
-- [ ] Configure custom domain `monitor.grove.place`
+- [ ] Configure custom domain `vista.grove.place`
 
 ---
 

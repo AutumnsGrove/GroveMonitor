@@ -2,9 +2,16 @@
 
 ## Project Overview
 
-**Name:** GroveMonitor  
-**URL:** `monitor.grove.place`  
-**Purpose:** Unified dashboard for monitoring all Grove Platform services  
+# Vista — Infrastructure Monitoring
+
+> *A clearing in the forest where the whole grove stretches out before you.*
+
+**Public Name:** Vista
+**Internal Name:** GroveMonitor
+**Domain:** `vista.grove.place`
+**Repository:** [AutumnsGrove/Vista](https://github.com/AutumnsGrove/Vista)
+
+Vista is Grove's infrastructure monitoring dashboard, providing a single pane of glass for all platform services. Real-time metrics, historical data, alerting, cost tracking, health checks—all in one beautiful dashboard. Vista watches so you don't have to.
 **Stack:** SvelteKit + Cloudflare Workers + D1 + KV + R2
 
 ---
@@ -665,7 +672,7 @@ jobs:
 ### DNS Setup
 
 ```
-monitor.grove.place  CNAME  grove-monitor.pages.dev
+vista.grove.place  CNAME  grove-monitor.pages.dev
 ```
 
 ---

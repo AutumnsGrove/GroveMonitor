@@ -5,7 +5,12 @@
 ---
 
 ## Project Purpose
-GroveMonitor is a unified observability platform for monitoring all Grove Platform services. It provides real-time metrics, health checks, alerting, and cost tracking across 9+ Cloudflare Workers, D1 databases, R2 buckets, and KV namespaces through a single dashboard at monitor.grove.place.
+Vista is Grove's infrastructure monitoring dashboard, providing a single pane of glass for all platform services. Vista watches so you don't have to. It provides real-time metrics, historical data, alerting, cost tracking, health checks—all in one beautiful dashboard.
+
+**Public Name:** Vista
+**Internal Name:** GroveMonitor
+**Domain:** [vista.grove.place](https://vista.grove.place)
+**Repository:** [AutumnsGrove/Vista](https://github.com/AutumnsGrove/Vista)
 
 ## Tech Stack
 - **Language**: TypeScript

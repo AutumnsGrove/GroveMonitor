@@ -19,4 +19,4 @@ id = "" # Fill this in after creating the KV namespace (same as collector)
 # DASHBOARD_PASSWORD = ""
 
 # CORS settings
-CORS_ALLOW_ORIGIN = "https://monitor.grove.place"
+CORS_ALLOW_ORIGIN = "https://vista.grove.place"

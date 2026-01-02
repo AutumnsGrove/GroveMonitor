@@ -20,7 +20,17 @@ export const MONITORED_SERVICES = [
   {
     name: "autumnsgrove",
     endpoint: "https://autumnsgrove.dev",
-    healthPath: "/",
+    healthPath: "/health", // ⚠️ Needs /health endpoint
+  },
+  {
+    name: "autumnsgrove-daily-summary",
+    endpoint: null, // Cron worker, no HTTP
+    healthPath: null,
+  },
+  {
+    name: "autumnsgrove-sync-posts",
+    endpoint: null, // Cron worker, no HTTP
+    healthPath: null,
   },
   {
     name: "library-enhancer-api",
@@ -29,8 +39,13 @@ export const MONITORED_SERVICES = [
   },
   {
     name: "grove-backup-worker",
-    endpoint: "https://backup.grove.place",
-    healthPath: "/status",
+    endpoint: null, // Cron worker, no HTTP
+    healthPath: null,
+  },
+  {
+    name: "vista-collector",
+    endpoint: null, // Cron worker, no HTTP
+    healthPath: null,
   },
 ] as const;
 
@@ -127,13 +142,13 @@ export const DEFAULT_THRESHOLDS = [
   {
     metric: "daily_cost_usd",
     operator: "gt" as const,
-    value: 5,
+    value: 15,
     severity: "warning" as const,
   },
   {
     metric: "daily_cost_usd",
     operator: "gt" as const,
-    value: 10,
+    value: 25,
     severity: "critical" as const,
   },
 ] as const;

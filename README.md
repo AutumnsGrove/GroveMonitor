@@ -1,10 +1,12 @@
-# GroveMonitor
+# Vista — Infrastructure Monitoring
 
-> **Unified observability platform for Grove Platform services**
+> *A clearing in the forest where the whole grove stretches out before you.*
 
-**URL**: [monitor.grove.place](https://monitor.grove.place)
+**Public Name:** Vista
+**Internal Name:** GroveMonitor
+**Domain:** [vista.grove.place](https://vista.grove.place)
 
-Single pane of glass for monitoring 9+ Cloudflare Workers, D1 databases, R2 buckets, and KV namespaces with real-time metrics, health checks, alerting, and cost tracking.
+Vista is Grove's infrastructure monitoring dashboard, providing a single pane of glass for all platform services. Real-time metrics, historical data, alerting, cost tracking, health checks—all in one beautiful dashboard. Vista watches so you don't have to.
 
 ---
 
@@ -130,7 +132,7 @@ pnpm deploy:dashboard
 
 In Cloudflare Dashboard:
 1. Go to Pages → `grove-monitor`
-2. Add custom domain: `monitor.grove.place`
+2. Add custom domain: `vista.grove.place`
 3. DNS will auto-configure
 
 ---
@@ -170,7 +172,7 @@ Default alert thresholds (configurable in dashboard):
 - **Latency (p95)**: Warning at 500ms, Critical at 1000ms
 - **Health Checks**: Critical on failure
 - **D1 Size**: Warning at 8GB, Critical at 9.5GB (10GB limit)
-- **Daily Cost**: Warning at $5, Critical at $10
+- **Daily Cost**: Warning at $15, Critical at $25
 
 Alerts are sent via **Resend email** to the configured address.
 
@@ -266,11 +268,48 @@ See `migrations/` for full schema.
 
 ## 🔐 Security
 
+Vista exposes sensitive infrastructure data—authentication is **mandatory**, not optional.
+
+### Heartwood Authentication
+
+Vista authenticates through Heartwood (GroveAuth), the centralized authentication system for all Grove services.
+
+**OAuth Client Registration:**
+
+```bash
+# 1. Generate client secret
+CLIENT_SECRET=$(openssl rand -base64 32)
+
+# 2. Set secrets for Vista dashboard
+echo "vista" | wrangler pages secret put GROVEAUTH_CLIENT_ID --project grove-monitor
+echo "$CLIENT_SECRET" | wrangler pages secret put GROVEAUTH_CLIENT_SECRET --project grove-monitor
+echo "https://vista.grove.place/auth/callback" | wrangler pages secret put GROVEAUTH_REDIRECT_URI --project grove-monitor
+
+# 3. Generate base64url hash for database
+SECRET_HASH=$(echo -n "$CLIENT_SECRET" | openssl dgst -sha256 -binary | base64 | tr '+/' '-_' | tr -d '=')
+
+# 4. Register in Heartwood database
+wrangler d1 execute groveauth --remote --command="
+INSERT INTO clients (id, name, client_id, client_secret_hash, redirect_uris, allowed_origins)
+VALUES (
+  '$(uuidgen)',
+  'Vista Dashboard',
+  'vista',
+  '$SECRET_HASH',
+  '[\"https://vista.grove.place/auth/callback\"]',
+  '[\"https://vista.grove.place\"]'
+)"
+```
+
+**Access Control:**
+- **Admin users**: Full dashboard access
+- **Regular users**: Denied (403 Forbidden)
+- **Unauthenticated**: Redirected to Heartwood login
+
 - **API Tokens**: Stored as Wrangler secrets, never committed
 - **Secrets Template**: `secrets_template.json` for reference
 - **Dev Vars**: `.dev.vars` for local development (gitignored)
-- **Dashboard Auth**: Optional password protection via env var
-- **CORS**: Restricted to monitor.grove.place in production
+- **CORS**: Restricted to vista.grove.place in production
 
 ---
 
@@ -304,13 +343,13 @@ Actual costs may vary. Check Cloudflare dashboard for precise billing.
 
 ## 📝 Implementation Phases
 
-See `docs/SPEC.md` for detailed phases:
+See `vista-spec.md` for detailed phases:
 
 1. **Phase 1**: Core infrastructure (D1, KV, monorepo)
 2. **Phase 2**: Data collection (Cloudflare APIs, cron)
-3. **Phase 3**: API layer (endpoints, caching)
-4. **Phase 4**: Dashboard UI (pages, charts)
-5. **Phase 5**: Alerting (thresholds, Resend)
+3. **Phase 3**: Alerting (thresholds, Resend)
+4. **Phase 4**: API layer (endpoints, caching)
+5. **Phase 5**: Dashboard UI (pages, charts)
 6. **Phase 6**: Polish (costs, uptime, mobile)
 
 ---
